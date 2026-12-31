@@ -327,7 +327,7 @@ class AdbClient(
                 val maxBlock = ((fileSize + blockSize - 1) / blockSize).coerceAtLeast(1)
 
                 while (true) {
-                    val pkt = transport.readPacket(timeoutMs = 120_000)
+                    val pkt = transport.readPacket(timeoutMs = SIDELOAD_READ_TIMEOUT_MS)
                     when (pkt.command) {
                         AdbProtocol.CMD_OKAY -> if (pkt.arg1 == localId) remoteId = pkt.arg0
                         AdbProtocol.CMD_WRTE -> {
@@ -348,8 +348,14 @@ class AdbClient(
                                 else -> {
                                     val blockIdx = req.toLongOrNull() ?: continue
                                     val offset = blockIdx * blockSize
+                                    if (offset < 0L || offset > fileSize) {
+                                        throw IOException("Offset inválido solicitado pelo recovery: $offset (tamanho: $fileSize)")
+                                    }
                                     val len = minOf(blockSize.toLong(), (fileSize - offset).coerceAtLeast(0L)).toInt()
                                     val chunk = if (len > 0) readBlock(offset, len) else ByteArray(0)
+                                    if (chunk.size != len) {
+                                        throw IOException("Bloco incompleto ao ler OTA: esperado $len bytes, obtido ${chunk.size} bytes.")
+                                    }
                                     sendWriteAndAwaitOkay(localId, remoteId, chunk)
                                     sentApprox = (sentApprox + chunk.size).coerceAtMost(fileSize)
                                     val pct = ((blockIdx + 1) * 100 / maxBlock).coerceIn(0, 100)
@@ -409,6 +415,8 @@ class AdbClient(
     }
 
     companion object {
+        const val SIDELOAD_READ_TIMEOUT_MS = 600_000
+
         fun parseDeviceInfo(raw: String): DeviceInfo {
             val map = mutableMapOf<String, String>()
             raw.lineSequence().forEach { line ->

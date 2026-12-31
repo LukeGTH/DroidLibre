@@ -72,10 +72,12 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.CommandHistoryEntity
 import com.example.data.local.CommandSnippetEntity
+import com.example.data.protocol.FastbootClient
 import com.example.domain.ConnectionState
 import com.example.domain.DeviceProtocol
 import com.example.domain.InstalledAppInfo
 import com.example.domain.SnippetCategory
+import com.example.ui.components.SafetyConfirmDialog
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -102,11 +104,25 @@ fun ScriptsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var editingSnippet by remember { mutableStateOf<CommandSnippetEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var pendingDangerSnippet by remember { mutableStateOf<CommandSnippetEntity?>(null) }
     val clipboard = LocalClipboardManager.current
 
     val isAdbConnected = (connectionState as? ConnectionState.Connected)?.let {
         it.protocol != DeviceProtocol.FASTBOOT_USB && !it.isSideloadMode
     } ?: false
+
+    pendingDangerSnippet?.let { snip ->
+        SafetyConfirmDialog(
+            title = "Script Sensível",
+            message = "O script '${snip.title}' contém comandos potencialmente destrutivos:\n\n${snip.command}\n\nDeseja realmente executar?",
+            confirmLabel = "Executar",
+            onConfirm = {
+                pendingDangerSnippet = null
+                onRunSnippet(snip)
+            },
+            onDismiss = { pendingDangerSnippet = null },
+        )
+    }
 
     if (showEditor) {
         SnippetEditorDialog(
@@ -290,7 +306,13 @@ fun ScriptsScreen(
                                             }
                                         }
                                         Button(
-                                            onClick = { onRunSnippet(snippet) },
+                                            onClick = {
+                                                if (snippet.isDangerous || (snippet.isFastboot && FastbootClient.isDestructiveCommand(snippet.command))) {
+                                                    pendingDangerSnippet = snippet
+                                                } else {
+                                                    onRunSnippet(snippet)
+                                                }
+                                            },
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier.height(48.dp),
                                         ) {

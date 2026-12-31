@@ -314,6 +314,14 @@ fun OtaApkScreen(
                                 }
                             }
 
+                            if (inspectedFile.isZip && isAdbConnected && !(conn?.isSideloadMode ?: false)) {
+                                Text(
+                                    text = "Aviso: o aparelho está em Android ADB normal. Reinicie em Recovery > Apply update from ADB (Sideload) para liberar o envio da OTA.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -321,7 +329,7 @@ fun OtaApkScreen(
                                 if (inspectedFile.isZip) {
                                     Button(
                                         onClick = onStartOtaSideload,
-                                        enabled = isAdbConnected && transferProgress == null,
+                                        enabled = isAdbConnected && (conn?.isSideloadMode == true) && !inspectedFile.isApk && transferProgress == null,
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -336,7 +344,7 @@ fun OtaApkScreen(
                                 if (inspectedFile.isApk) {
                                     Button(
                                         onClick = onInstallApk,
-                                        enabled = isAdbConnected && transferProgress == null,
+                                        enabled = isAdbConnected && !(conn?.isSideloadMode ?: false) && transferProgress == null,
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
                                             .weight(1f)

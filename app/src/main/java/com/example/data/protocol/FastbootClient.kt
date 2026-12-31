@@ -98,12 +98,14 @@ class FastbootClient(
                 val expectedSize = parsed.message.trim().toLongOrNull(16) ?: imageSize
                 onInfo("DATA", "Bootloader pronto para receber $expectedSize bytes.")
 
-                val chunk = ByteArray(64 * 1024)
+                val chunk = ByteArray(DOWNLOAD_CHUNK_BYTES)
                 var transferred = 0L
                 while (transferred < expectedSize) {
                     val toRead = minOf(chunk.size.toLong(), expectedSize - transferred).toInt()
                     val read = inputStream.read(chunk, 0, toRead)
-                    if (read <= 0) break
+                    if (read <= 0) {
+                        throw IOException("Fim prematuro ao ler imagem Fastboot ($transferred / $expectedSize bytes).")
+                    }
                     var offset = 0
                     while (offset < read) {
                         val slice = if (offset == 0 && read == chunk.size) chunk else chunk.copyOfRange(offset, read)
@@ -115,7 +117,7 @@ class FastbootClient(
                     onProgress(transferred, expectedSize, "Enviando imagem via Fastboot...")
                 }
 
-                val dlDone = readResponses(30_000, onInfo)
+                val dlDone = readResponses(DOWNLOAD_ACK_TIMEOUT_MS, onInfo)
                 if (!dlDone.success) return@runCatching dlDone
 
                 val postCmd = when {
@@ -123,12 +125,12 @@ class FastbootClient(
                     !flashPartition.isNullOrBlank() -> "flash:$flashPartition"
                     else -> return@runCatching dlDone
                 }
-                onProgress(expectedSize, expectedSize, "Executando $postCmd...")
+                onProgress(expectedSize, expectedSize, "Executando $postCmd... Não desconecte o cabo.")
                 val postBytes = postCmd.toByteArray(Charsets.US_ASCII)
                 if (connection.bulkTransfer(endpointOut, postBytes, postBytes.size, 30_000) < 0) {
                     throw IOException("Falha ao enviar $postCmd")
                 }
-                readResponses(60_000, onInfo)
+                readResponses(FLASH_RESPONSE_TIMEOUT_MS, onInfo)
             }
         }
     }
@@ -175,6 +177,34 @@ class FastbootClient(
     data class ResponseFrame(val prefix: String, val message: String)
 
     companion object {
+        const val DOWNLOAD_CHUNK_BYTES = 16 * 1024
+        const val DOWNLOAD_ACK_TIMEOUT_MS = 60_000
+        const val FLASH_RESPONSE_TIMEOUT_MS = 300_000
+
+        fun isDestructiveCommand(rawCommand: String): Boolean {
+            val normalized = rawCommand.trim().lowercase()
+            return normalized.contains("flashing lock") ||
+                normalized.contains("flashing lock_critical") ||
+                normalized.contains("oem lock") ||
+                normalized.startsWith("erase") ||
+                normalized.contains(" erase:") ||
+                normalized.startsWith("format") ||
+                normalized.contains(" format:") ||
+                Regex("(^|\\s)-w(\\s|$)").containsMatchIn(normalized)
+        }
+
+        fun extractMaxDownloadSizeBytes(vars: List<FastbootVar>): Long? {
+            val raw = vars.firstOrNull { it.key.equals("max-download-size", ignoreCase = true) }
+                ?.value
+                ?.trim()
+                ?: return null
+            return if (raw.startsWith("0x", ignoreCase = true)) {
+                raw.substring(2).toLongOrNull(16)
+            } else {
+                raw.toLongOrNull(10) ?: raw.toLongOrNull(16)
+            }
+        }
+
         fun parseResponseFrame(raw: String): ResponseFrame {
             if (raw.length < 4) return ResponseFrame("RAW", raw)
             return ResponseFrame(raw.substring(0, 4), raw.substring(4))

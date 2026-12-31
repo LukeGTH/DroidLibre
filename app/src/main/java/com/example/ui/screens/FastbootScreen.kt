@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.protocol.FastbootClient
 import com.example.data.protocol.OtaInspector
 import com.example.domain.ConnectionState
 import com.example.domain.DeviceProtocol
@@ -82,6 +83,7 @@ fun FastbootScreen(
     modifier: Modifier = Modifier,
 ) {
     val isFastbootConnected = (connectionState as? ConnectionState.Connected)?.protocol == DeviceProtocol.FASTBOOT_USB
+    val isValidFastbootImage = inspectedFile != null && inspectedFile.isImage && !inspectedFile.isZip && !inspectedFile.isApk
     var selectedPartition by remember { mutableStateOf("boot") }
     var customCmd by remember { mutableStateOf("") }
     var pendingDangerAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -240,7 +242,11 @@ fun FastbootScreen(
                         if (inspectedFile != null) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                color = if (isValidFastbootImage) {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                },
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -251,13 +257,20 @@ fun FastbootScreen(
                                     Text(
                                         inspectedFile.displayName,
                                         style = MaterialTheme.typography.titleSmall,
+                                        color = if (isValidFastbootImage) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.onErrorContainer,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        "${OtaInspector.formatBytes(inspectedFile.sizeBytes)} • SHA-256: ${inspectedFile.sha256.take(16)}…",
+                                        if (isValidFastbootImage) {
+                                            "${OtaInspector.formatBytes(inspectedFile.sizeBytes)} • SHA-256: ${inspectedFile.sha256.take(16)}…"
+                                        } else {
+                                            "Bloqueado para Fastboot: selecione um arquivo .img ou .bin (arquivos .zip/.apk não podem ser gravados em partições)."
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = if (isValidFastbootImage) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onErrorContainer,
                                     )
                                 }
                             }
@@ -274,7 +287,7 @@ fun FastbootScreen(
                                         "Gravar '${file.displayName}' na partição '$selectedPartition'? Verifique se a imagem corresponde exatamente ao modelo e slot do aparelho."
                                     ) to { onFlashPartition(selectedPartition, file.uriString, false) }
                                 },
-                                enabled = isFastbootConnected && inspectedFile != null && !isBusy,
+                                enabled = isFastbootConnected && isValidFastbootImage && !isBusy,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -290,7 +303,7 @@ fun FastbootScreen(
                                     val file = inspectedFile ?: return@OutlinedButton
                                     onFlashPartition("", file.uriString, true)
                                 },
-                                enabled = isFastbootConnected && inspectedFile != null && !isBusy,
+                                enabled = isFastbootConnected && isValidFastbootImage && !isBusy,
                                 modifier = Modifier.height(48.dp),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
@@ -368,8 +381,18 @@ fun FastbootScreen(
                     )
                     Button(
                         onClick = {
-                            onRunCommand(customCmd)
-                            customCmd = ""
+                            val cmdToRun = customCmd.trim()
+                            if (FastbootClient.isDestructiveCommand(cmdToRun)) {
+                                pendingDangerAction = (
+                                    "Comando potencialmente destrutivo detectado:\n\nfastboot $cmdToRun\n\nComandos como flashing lock, oem lock, erase ou format podem apagar dados ou travar o bootloader. Deseja realmente continuar?"
+                                ) to {
+                                    onRunCommand(cmdToRun)
+                                    customCmd = ""
+                                }
+                            } else {
+                                onRunCommand(cmdToRun)
+                                customCmd = ""
+                            }
                         },
                         enabled = customCmd.isNotBlank() && !isBusy,
                         shape = RoundedCornerShape(16.dp),

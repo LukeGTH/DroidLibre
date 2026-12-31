@@ -474,24 +474,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runFastbootCommand(rawCommand: String) {
-        val cmd = rawCommand.trim()
-        if (cmd.isEmpty()) return
+        val lines = rawCommand.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .toList()
+        if (lines.isEmpty()) return
         val fb = activeFastbootClient
         if (fb == null) {
             appendFastbootLog("FAIL", "Nenhum dispositivo Fastboot conectado via USB OTG.")
             return
         }
         _isBusyFastboot.value = true
-        appendFastbootLog("CMD", "fastboot $cmd")
         viewModelScope.launch {
-            fb.sendCommand(cmd) { prefix, msg -> appendFastbootLog(prefix, msg) }
-                .onSuccess { res ->
-                    localRepo.recordHistory(cmd, fb.label, "FASTBOOT", res.okMessage.ifBlank { res.errorMessage.orEmpty() }, res.success)
-                }
-                .onFailure { err ->
+            for ((index, cmd) in lines.withIndex()) {
+                appendFastbootLog("CMD", "fastboot $cmd")
+                val result = fb.sendCommand(cmd) { prefix, msg -> appendFastbootLog(prefix, msg) }
+                val ok = result.getOrNull()?.success == true
+                result.onSuccess { res ->
+                    localRepo.recordHistory(
+                        cmd,
+                        fb.label,
+                        "FASTBOOT",
+                        res.okMessage.ifBlank { res.errorMessage.orEmpty() },
+                        res.success,
+                    )
+                }.onFailure { err ->
                     appendFastbootLog("FAIL", err.message ?: "Erro no comando Fastboot")
                     localRepo.recordHistory(cmd, fb.label, "FASTBOOT", err.message.orEmpty(), false)
                 }
+                if (!ok) {
+                    if (index < lines.lastIndex) {
+                        appendFastbootLog(
+                            "INFO",
+                            "Script interrompido na linha ${index + 1}/${lines.size} após falha para evitar danos."
+                        )
+                        emitToast("Script Fastboot interrompido após erro em: $cmd")
+                    }
+                    break
+                }
+            }
             _isBusyFastboot.value = false
         }
     }
@@ -502,16 +523,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             emitToast("Conecte o dispositivo em modo Fastboot primeiro.")
             return
         }
-        val uri = Uri.parse(uriString)
         val fileInfo = _inspectedFile.value
-        val imageSize = fileInfo?.sizeBytes ?: 0L
+        if (fileInfo == null || fileInfo.uriString != uriString) {
+            emitToast("Selecione e inspecione novamente a imagem .img antes de flashear.")
+            return
+        }
+        if (!fileInfo.isImage || fileInfo.isZip || fileInfo.isApk) {
+            appendFastbootLog(
+                "FAIL",
+                "Bloqueado: '${fileInfo.displayName}' não é uma imagem (.img/.bin). Proibido flashear .zip/.apk via Fastboot."
+            )
+            emitToast("Arquivo bloqueado: apenas imagens .img/.bin são permitidas no Fastboot.")
+            return
+        }
+        val imageSize = fileInfo.sizeBytes
         if (imageSize <= 0L) {
             emitToast("Selecione e inspecione um arquivo .img válido primeiro.")
             return
         }
+        val maxDownloadSize = FastbootClient.extractMaxDownloadSizeBytes(_fastbootVars.value)
+        if (maxDownloadSize != null && imageSize > maxDownloadSize) {
+            val msg = "Imagem (${OtaInspector.formatBytes(imageSize)}) excede max-download-size do bootloader (${OtaInspector.formatBytes(maxDownloadSize)}). Flash sparse/dividido ainda não suportado."
+            appendFastbootLog("FAIL", msg)
+            emitToast(msg)
+            return
+        }
+        val uri = Uri.parse(uriString)
         _isBusyFastboot.value = true
         _transferProgress.value = TransferProgress(
-            label = if (bootOnly) "Boot RAM (${fileInfo?.displayName.orEmpty()})" else "Flash $partition",
+            label = if (bootOnly) "Boot RAM (${fileInfo.displayName})" else "Flash $partition",
             bytesTransferred = 0L,
             totalBytes = imageSize,
             active = true,
@@ -657,9 +697,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             emitToast("Conecte o dispositivo em modo Recovery Sideload.")
             return
         }
-        if (file == null || !file.isZip) {
+        if (!client.isSideloadMode) {
+            emitToast("O dispositivo não está em modo Recovery Sideload. Reinicie em Sideload primeiro.")
+            appendTerminal("ERRO OTA: Sessão atual não está em modo sideload (banner: ${client.banner}).", TerminalLineKind.STDERR)
+            return
+        }
+        if (file == null || !file.isZip || file.isApk || file.sizeBytes <= 0L) {
             emitToast("Selecione um pacote OTA .zip válido.")
             return
+        }
+        val preDevice = file.otaMetadata["pre-device"]?.trim().orEmpty()
+        val knownCodename = _deviceInfo.value.codename.trim()
+        if (preDevice.isNotEmpty() && knownCodename.isNotEmpty() && knownCodename != "—") {
+            val allowedDevices = preDevice.split('|', ',').map { it.trim() }.filter { it.isNotEmpty() }
+            if (allowedDevices.isNotEmpty() && allowedDevices.none { it.equals(knownCodename, ignoreCase = true) }) {
+                val msg = "OTA incompatível: pre-device='$preDevice', aparelho='$knownCodename'."
+                emitToast(msg)
+                appendTerminal("BLOQUEADO: $msg", TerminalLineKind.STDERR)
+                return
+            }
         }
         _transferProgress.value = TransferProgress(
             label = "OTA Sideload",
@@ -688,7 +744,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 if (r <= 0) break
                                 readTotal += r
                             }
-                            if (readTotal < len) out.copyOf(readTotal) else out
+                            if (readTotal != len) {
+                                throw IOException("Erro de leitura OTA no offset $offset: esperados $len bytes, lidos $readTotal.")
+                            }
+                            out
                         }
                     },
                     onProgress = { sent, total, msg ->
@@ -707,9 +766,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.onFailure { err ->
                     emitToast("Sideload falhou: ${err.message}")
                     appendTerminal("ERRO OTA: ${err.message}", TerminalLineKind.STDERR)
+                    localRepo.recordHistory("sideload ${file.displayName}", "Recovery", "OTA", err.message.orEmpty(), false)
                 }
             } catch (e: Exception) {
                 emitToast("Erro ao abrir OTA: ${e.message}")
+                appendTerminal("ERRO OTA: ${e.message}", TerminalLineKind.STDERR)
             } finally {
                 runCatching { pfd?.close() }
                 _transferProgress.value = null
@@ -780,7 +841,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runFastbootCommand(snippet.command)
         } else {
             _selectedTab.value = AppTab.SHELL
-            runShellCommand(snippet.command)
+            val lines = snippet.command.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .toList()
+            if (lines.size <= 1) {
+                runShellCommand(snippet.command)
+            } else {
+                val client = activeAdbClient
+                if (client == null) {
+                    runShellCommand(snippet.command)
+                    return
+                }
+                val state = _connectionState.value
+                val target = (state as? ConnectionState.Connected)?.target ?: "ADB"
+                val proto = (state as? ConnectionState.Connected)?.protocol?.name ?: "ADB"
+                _isRunningShell.value = true
+                viewModelScope.launch {
+                    for (cmd in lines) {
+                        appendTerminal("$ $cmd", TerminalLineKind.COMMAND)
+                        val res = client.executeShell(cmd)
+                        res.onSuccess { output ->
+                            if (output.isBlank()) {
+                                appendTerminal("(sem saída / código 0)", TerminalLineKind.INFO)
+                            } else {
+                                output.lineSequence().forEach { appendTerminal(it, TerminalLineKind.STDOUT) }
+                            }
+                            localRepo.recordHistory(cmd, target, proto, output.ifBlank { "(ok)" }, true)
+                        }.onFailure { err ->
+                            val msg = err.message ?: "Falha ao executar comando."
+                            appendTerminal("ERRO: $msg", TerminalLineKind.STDERR)
+                            localRepo.recordHistory(cmd, target, proto, msg, false)
+                        }
+                        if (res.isFailure) {
+                            appendTerminal("Script ADB interrompido após erro.", TerminalLineKind.SYSTEM)
+                            break
+                        }
+                    }
+                    _isRunningShell.value = false
+                }
+            }
         }
     }
 

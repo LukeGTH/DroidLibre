@@ -106,4 +106,20 @@ class ProtocolUnitTest {
         assertEquals("35", out["post-sdk-level"])
         assertEquals("1.00 MB", OtaInspector.formatBytes(1024L * 1024L))
     }
+
+    @Test
+    fun fastbootSafetyHelpersAndHardenedLimits() {
+        assertTrue(FastbootClient.isDestructiveCommand("flashing lock"))
+        assertTrue(FastbootClient.isDestructiveCommand("oem lock"))
+        assertTrue(FastbootClient.isDestructiveCommand("erase:userdata"))
+        assertTrue(FastbootClient.isDestructiveCommand("format:cache"))
+        assertTrue(!FastbootClient.isDestructiveCommand("getvar:all"))
+        assertTrue(!FastbootClient.isDestructiveCommand("set_active:a"))
+
+        val vars = listOf(com.example.domain.FastbootVar("max-download-size", "0x20000000"))
+        assertEquals(536_870_912L, FastbootClient.extractMaxDownloadSizeBytes(vars))
+        assertEquals(16 * 1024, FastbootClient.DOWNLOAD_CHUNK_BYTES)
+        assertEquals(300_000, FastbootClient.FLASH_RESPONSE_TIMEOUT_MS)
+        assertEquals(600_000, AdbClient.SIDELOAD_READ_TIMEOUT_MS)
+    }
 }
