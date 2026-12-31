@@ -130,15 +130,6 @@ object SeedSnippets {
             isBuiltIn = true,
         ),
         CommandSnippetEntity(
-            title = "Wipe Cache Fastboot",
-            command = "erase:cache",
-            description = "Apaga a partição cache em dispositivos que possuem essa partição.",
-            category = SnippetCategory.FASTBOOT.name,
-            isFastboot = true,
-            isDangerous = true,
-            isBuiltIn = true,
-        ),
-        CommandSnippetEntity(
             title = "Partições Dinâmicas",
             command = "getvar:is-userspace",
             description = "Identifica se está no bootloader clássico ou Fastbootd (userspace).",
@@ -199,6 +190,7 @@ class LocalToolsRepository(
         if (snippetDao.count() == 0) {
             snippetDao.insertAll(SeedSnippets.initial)
         }
+        snippetDao.deleteBuiltInByCommand("erase:cache")
     }
 
     suspend fun saveSnippet(snippet: CommandSnippetEntity) {

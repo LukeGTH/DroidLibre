@@ -77,7 +77,6 @@ import com.example.domain.ConnectionState
 import com.example.domain.DeviceProtocol
 import com.example.domain.InstalledAppInfo
 import com.example.domain.SnippetCategory
-import com.example.ui.components.SafetyConfirmDialog
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -112,15 +111,27 @@ fun ScriptsScreen(
     } ?: false
 
     pendingDangerSnippet?.let { snip ->
-        SafetyConfirmDialog(
-            title = "Script Sensível",
-            message = "O script '${snip.title}' contém comandos potencialmente destrutivos:\n\n${snip.command}\n\nDeseja realmente executar?",
-            confirmLabel = "Executar",
-            onConfirm = {
-                pendingDangerSnippet = null
-                onRunSnippet(snip)
+        AlertDialog(
+            onDismissRequest = { pendingDangerSnippet = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
             },
-            onDismiss = { pendingDangerSnippet = null },
+            title = { Text("Comando Bloqueado") },
+            text = {
+                Text(
+                    "Por segurança, o DroidLibre não executa comandos destrutivos (flashing lock, oem lock, erase, format ou -w):\n\n${snip.command}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(onClick = { pendingDangerSnippet = null }) {
+                    Text("Entendi")
+                }
+            },
         )
     }
 

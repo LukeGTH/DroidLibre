@@ -120,6 +120,6 @@ class ProtocolUnitTest {
         assertEquals(536_870_912L, FastbootClient.extractMaxDownloadSizeBytes(vars))
         assertEquals(16 * 1024, FastbootClient.DOWNLOAD_CHUNK_BYTES)
         assertEquals(300_000, FastbootClient.FLASH_RESPONSE_TIMEOUT_MS)
-        assertEquals(600_000, AdbClient.SIDELOAD_READ_TIMEOUT_MS)
+        assertEquals(2_700_000, AdbClient.SIDELOAD_READ_TIMEOUT_MS)
     }
 }

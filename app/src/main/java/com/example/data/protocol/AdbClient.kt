@@ -415,7 +415,7 @@ class AdbClient(
     }
 
     companion object {
-        const val SIDELOAD_READ_TIMEOUT_MS = 600_000
+        const val SIDELOAD_READ_TIMEOUT_MS = 2_700_000 // 45 minutos
 
         fun parseDeviceInfo(raw: String): DeviceInfo {
             val map = mutableMapOf<String, String>()

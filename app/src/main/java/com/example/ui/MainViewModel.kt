@@ -479,6 +479,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.isNotEmpty() && !it.startsWith("#") }
             .toList()
         if (lines.isEmpty()) return
+        val blocked = lines.firstOrNull { FastbootClient.isDestructiveCommand(it) }
+        if (blocked != null) {
+            val msg = "Bloqueado permanentemente por segurança: '$blocked' (comandos lock/erase/format/-w foram removidos)."
+            appendFastbootLog("FAIL", msg)
+            emitToast(msg)
+            return
+        }
         val fb = activeFastbootClient
         if (fb == null) {
             appendFastbootLog("FAIL", "Nenhum dispositivo Fastboot conectado via USB OTG.")

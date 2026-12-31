@@ -54,6 +54,9 @@ interface SnippetDao {
 
     @Delete
     suspend fun delete(item: CommandSnippetEntity)
+
+    @Query("DELETE FROM command_snippets WHERE isBuiltIn = 1 AND command = :command")
+    suspend fun deleteBuiltInByCommand(command: String)
 }
 
 @Dao

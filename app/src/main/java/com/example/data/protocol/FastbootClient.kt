@@ -47,6 +47,11 @@ class FastbootClient(
         timeoutMs: Int = 15_000,
         onInfo: (prefix: String, message: String) -> Unit = { _, _ -> },
     ): Result<CommandResult> = withContext(Dispatchers.IO) {
+        if (isDestructiveCommand(command)) {
+            val msg = "Comando destrutivo bloqueado por segurança: $command"
+            onInfo("FAIL", msg)
+            return@withContext Result.failure(SecurityException(msg))
+        }
         mutex.withLock {
             runCatching {
                 val cmdBytes = command.toByteArray(Charsets.US_ASCII)

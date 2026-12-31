@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.PlayCircle
@@ -349,62 +348,56 @@ fun FastbootScreen(
                         label = { Text("Reboot Sistema") },
                         leadingIcon = { Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     )
-                    AssistChip(
-                        onClick = {
-                            pendingDangerAction = (
-                                "Apagar a partição '$selectedPartition' (fastboot erase:$selectedPartition)?"
-                            ) to { onRunCommand("erase:$selectedPartition") }
-                        },
-                        enabled = isFastbootConnected && !isBusy,
-                        label = { Text("Erase :$selectedPartition") },
-                        leadingIcon = { Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    )
                 }
             }
 
             // Custom Command Runner
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = customCmd,
-                        onValueChange = { customCmd = it },
-                        placeholder = { Text("getvar:current-slot", fontFamily = JetBrainsMonoFontFamily) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("fastboot_custom_input"),
-                    )
-                    Button(
-                        onClick = {
-                            val cmdToRun = customCmd.trim()
-                            if (FastbootClient.isDestructiveCommand(cmdToRun)) {
-                                pendingDangerAction = (
-                                    "Comando potencialmente destrutivo detectado:\n\nfastboot $cmdToRun\n\nComandos como flashing lock, oem lock, erase ou format podem apagar dados ou travar o bootloader. Deseja realmente continuar?"
-                                ) to {
-                                    onRunCommand(cmdToRun)
+                val isBlockedCustomCmd = customCmd.isNotBlank() && FastbootClient.isDestructiveCommand(customCmd)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = customCmd,
+                            onValueChange = { customCmd = it },
+                            placeholder = { Text("getvar:current-slot", fontFamily = JetBrainsMonoFontFamily) },
+                            isError = isBlockedCustomCmd,
+                            singleLine = true,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("fastboot_custom_input"),
+                        )
+                        Button(
+                            onClick = {
+                                val cmdToRun = customCmd.trim()
+                                onRunCommand(cmdToRun)
+                                if (!FastbootClient.isDestructiveCommand(cmdToRun)) {
                                     customCmd = ""
                                 }
-                            } else {
-                                onRunCommand(cmdToRun)
-                                customCmd = ""
-                            }
-                        },
-                        enabled = customCmd.isNotBlank() && !isBusy,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary,
-                        ),
-                        modifier = Modifier
-                            .height(54.dp)
-                            .testTag("fastboot_send_button"),
-                    ) {
-                        Text("Enviar")
+                            },
+                            enabled = customCmd.isNotBlank() && !isBusy && !isBlockedCustomCmd,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            ),
+                            modifier = Modifier
+                                .height(54.dp)
+                                .testTag("fastboot_send_button"),
+                        ) {
+                            Text("Enviar")
+                        }
+                    }
+                    if (isBlockedCustomCmd) {
+                        Text(
+                            text = "Comando bloqueado: lock, erase, format e -w foram removidos por segurança.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }
