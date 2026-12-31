@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">DroidLibre</string>
+    <string name="tab_device">Dispositivo</string>
+    <string name="tab_shell">Shell</string>
+    <string name="tab_fastboot">Fastboot</string>
+    <string name="tab_ota">OTA &amp; APK</string>
+    <string name="tab_scripts">Scripts</string>
+    <string name="cd_connect_hero">Ilustração de dois smartphones Android conectados via cabo USB-C</string>
+    <string name="cd_rsa_key">Chave RSA ADB</string>
+    <string name="cd_settings">Configurações</string>
+    <string name="cd_refresh_usb">Atualizar dispositivos USB</string>
+    <string name="cd_disconnect">Desconectar dispositivo</string>
+    <string name="cd_send_command">Enviar comando</string>
+    <string name="cd_clear_terminal">Limpar terminal</string>
+    <string name="cd_copy">Copiar</string>
+    <string name="cd_delete">Excluir</string>
+    <string name="cd_edit">Editar</string>
+    <string name="cd_favorite">Favoritar</string>
+    <string name="cd_add_snippet">Adicionar script</string>
+    <string name="cd_close">Fechar</string>
+    <string name="cd_back">Voltar</string>
+</resources>

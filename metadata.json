@@ -1,0 +1,6 @@
+{
+  "name": "DroidLibre",
+  "description": "Ferramentas open source de ADB, Fastboot, Shell, Logcat e OTA Sideload via USB OTG e Wi-Fi em Material 3 Expressive, sem limites.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
