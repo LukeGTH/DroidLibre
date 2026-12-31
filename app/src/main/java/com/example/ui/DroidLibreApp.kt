@@ -3,10 +3,14 @@ package com.example.ui
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.layout.layout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Code
@@ -124,9 +128,11 @@ fun DroidLibreApp(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 700.dp
+        val imeInsets = WindowInsets.ime
+        val navInsets = WindowInsets.navigationBars
 
         Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
+            contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
@@ -195,7 +201,28 @@ fun DroidLibreApp(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .layout { measurable, constraints ->
+                        // Read IME height strictly in layout phase (no recomposition jitter).
+                        // Subtract bottom chrome already consumed by Scaffold (NavigationBar or navBars).
+                        val imeBottom = imeInsets.getBottom(this)
+                        val alreadyPadded = if (useRail) {
+                            navInsets.getBottom(this)
+                        } else {
+                            innerPadding.calculateBottomPadding().roundToPx()
+                        }
+                        val extraBottom = (imeBottom - alreadyPadded).coerceAtLeast(0)
+                        val adjustedHeight = (constraints.maxHeight - extraBottom).coerceAtLeast(0)
+                        val placeable = measurable.measure(
+                            constraints.copy(
+                                minHeight = constraints.minHeight.coerceAtMost(adjustedHeight),
+                                maxHeight = adjustedHeight,
+                            )
+                        )
+                        layout(placeable.width, constraints.maxHeight) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    },
             ) {
                 if (useRail) {
                     NavigationRail(

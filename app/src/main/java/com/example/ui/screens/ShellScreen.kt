@@ -138,7 +138,7 @@ fun ShellScreen(
             }
 
             if (modeIndex == 0) {
-                // Quick command pills from Room DB
+                // Quick command pills stay permanently fixed at the top
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -197,7 +197,7 @@ fun ShellScreen(
                     }
                 }
 
-                // Command Input Bar
+                // Command Input Bar (moves higher above keyboard with chips docked beneath)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
