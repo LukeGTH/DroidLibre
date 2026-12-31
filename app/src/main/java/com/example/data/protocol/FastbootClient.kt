@@ -203,11 +203,12 @@ class FastbootClient(
                 ?.value
                 ?.trim()
                 ?: return null
-            return if (raw.startsWith("0x", ignoreCase = true)) {
+            val parsed = if (raw.startsWith("0x", ignoreCase = true)) {
                 raw.substring(2).toLongOrNull(16)
             } else {
                 raw.toLongOrNull(10) ?: raw.toLongOrNull(16)
             }
+            return parsed?.takeIf { it > 0L }
         }
 
         fun parseResponseFrame(raw: String): ResponseFrame {

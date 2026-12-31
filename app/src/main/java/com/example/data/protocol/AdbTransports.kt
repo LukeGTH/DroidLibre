@@ -140,6 +140,7 @@ class UsbAdbTransport(
     private fun readExact(length: Int, timeoutMs: Int): ByteArray {
         val result = ByteArray(length)
         var offset = 0
+        var zeroReads = 0
         val temp = ByteArray(minOf(maxOf(endpointIn.maxPacketSize, 512), 16 * 1024))
         while (offset < length) {
             if (closed) throw IOException("Transporte USB encerrado.")
@@ -148,7 +149,14 @@ class UsbAdbTransport(
             if (count < 0) {
                 throw IOException("Timeout ou desconexão na leitura USB bulk IN.")
             }
-            if (count == 0) continue
+            if (count == 0) {
+                zeroReads++
+                if (zeroReads >= MAX_CONSECUTIVE_ZERO_READS) {
+                    throw IOException("Leitura USB retornou vazio repetidamente (possível falha de cabo OTG).")
+                }
+                continue
+            }
+            zeroReads = 0
             System.arraycopy(temp, 0, result, offset, count)
             offset += count
         }
@@ -162,6 +170,8 @@ class UsbAdbTransport(
     }
 
     companion object {
+        private const val MAX_CONSECUTIVE_ZERO_READS = 32
+
         fun findAdbEndpoints(usbInterface: UsbInterface): Pair<UsbEndpoint, UsbEndpoint>? {
             var epIn: UsbEndpoint? = null
             var epOut: UsbEndpoint? = null

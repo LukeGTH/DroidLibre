@@ -105,10 +105,11 @@ class AdbClient(
                             }
                             AdbProtocol.CMD_CLSE -> {
                                 if (pkt.arg1 == localId) {
-                                    if (remoteId != 0) {
-                                        runCatching {
-                                            transport.writePacket(AdbProtocol.buildClose(localId, remoteId))
-                                        }
+                                    if (remoteId == 0) {
+                                        throw IOException("O dispositivo recusou a abertura do canal shell (CLSE imediato).")
+                                    }
+                                    runCatching {
+                                        transport.writePacket(AdbProtocol.buildClose(localId, remoteId))
                                     }
                                     break
                                 }
@@ -347,6 +348,9 @@ class AdbClient(
                                 }
                                 else -> {
                                     val blockIdx = req.toLongOrNull() ?: continue
+                                    if (blockIdx < 0L || blockIdx > maxBlock + 1L) {
+                                        throw IOException("Índice de bloco inválido solicitado pelo recovery: $blockIdx (máx: $maxBlock)")
+                                    }
                                     val offset = blockIdx * blockSize
                                     if (offset < 0L || offset > fileSize) {
                                         throw IOException("Offset inválido solicitado pelo recovery: $offset (tamanho: $fileSize)")
@@ -368,7 +372,7 @@ class AdbClient(
                                 if (remoteId != 0) {
                                     runCatching { transport.writePacket(AdbProtocol.buildClose(localId, remoteId)) }
                                 }
-                                return@runCatching "Sessão de sideload encerrada pelo dispositivo."
+                                throw IOException("Sessão de sideload encerrada pelo recovery antes do DONEDONE (transferência incompleta).")
                             }
                         }
                     }
@@ -405,7 +409,7 @@ class AdbClient(
                 return pkt.data
             }
             if (pkt.command == AdbProtocol.CMD_CLSE && pkt.arg1 == localId) {
-                return ByteArray(0)
+                throw IOException("Canal ADB sync encerrado antes da confirmação (OKAY/FAIL) do dispositivo.")
             }
         }
     }

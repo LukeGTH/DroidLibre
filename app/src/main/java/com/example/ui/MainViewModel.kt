@@ -713,6 +713,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             emitToast("Selecione um pacote OTA .zip válido.")
             return
         }
+        if (file.zipEntryCount <= 0) {
+            val msg = "Arquivo .zip vazio ou corrompido (nenhuma entrada ZIP válida)."
+            emitToast(msg)
+            appendTerminal("BLOQUEADO: $msg", TerminalLineKind.STDERR)
+            return
+        }
         val preDevice = file.otaMetadata["pre-device"]?.trim().orEmpty()
         val knownCodename = _deviceInfo.value.codename.trim()
         if (preDevice.isNotEmpty() && knownCodename.isNotEmpty() && knownCodename != "—") {
